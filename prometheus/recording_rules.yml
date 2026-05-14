@@ -1,0 +1,39 @@
+groups:
+  - name: cluster_rules
+    interval: 30s
+    rules:
+      - record: cluster:cpu_usage:percent
+        expr: 100 - avg(rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100
+
+      - record: cluster:memory_usage:percent
+        expr: (1 - sum(node_memory_MemAvailable_bytes) / sum(node_memory_MemTotal_bytes)) * 100
+
+      - record: cluster:containers_running:count
+        expr: count(container_last_seen{name!=""})
+
+      - record: cluster:network_throughput:bytes
+        expr: sum(rate(container_network_receive_bytes_total[1m])) + sum(rate(container_network_transmit_bytes_total[1m]))
+
+  - name: node_rules
+    interval: 30s
+    rules:
+      - record: node:cpu_usage:percent
+        expr: 100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100)
+
+      - record: node:memory_usage:percent
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100
+
+      - record: node:disk_usage:percent
+        expr: 100 - (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * 100
+
+  - name: stack_rules
+    interval: 30s
+    rules:
+      - record: stack:cpu_usage:rate1m
+        expr: sum by(container_label_com_docker_stack_namespace) (rate(container_cpu_usage_seconds_total{container_label_com_docker_stack_namespace!=""}[1m]))
+
+      - record: stack:memory_usage:bytes
+        expr: sum by(container_label_com_docker_stack_namespace) (container_memory_usage_bytes{container_label_com_docker_stack_namespace!=""})
+
+      - record: stack:restarts:rate1h
+        expr: sum by(container_label_com_docker_stack_namespace) (changes(container_start_time_seconds{container_label_com_docker_stack_namespace!=""}[1h]))

@@ -10,6 +10,7 @@ global:
 # Load and evaluate rules in this file every 'evaluation_interval' seconds.
 rule_files:
   - "alert.rules"
+  - "recording_rules.yml"
 
 # A scrape configuration containing exactly one endpoint to scrape.
 scrape_configs:
@@ -20,6 +21,15 @@ scrape_configs:
           - 'tasks.nodeexporter'
         type: 'A'
         port: 9100
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+        regex: '([^:]+):.*'
+        replacement: '${1}'
+      - source_labels: [__address__]
+        target_label: swarm_node
+        regex: '([^:]+):.*'
+        replacement: '${1}'
 
   - job_name: 'cadvisor'
     scrape_interval: 5s
@@ -28,6 +38,15 @@ scrape_configs:
           - 'tasks.cadvisor'
         type: 'A'
         port: 8080
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+        regex: '([^:]+):.*'
+        replacement: '${1}'
+      - source_labels: [__address__]
+        target_label: swarm_node
+        regex: '([^:]+):.*'
+        replacement: '${1}'
 
   - job_name: 'prometheus'
     scrape_interval: 10s
