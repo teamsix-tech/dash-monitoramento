@@ -1,363 +1,271 @@
-Prometheus-Grafana
-========
+# Docker Monitoring Stack
 
-A monitoring solution for Docker hosts and containers with [Prometheus](https://prometheus.io/), [Grafana](http://grafana.org/), [cAdvisor](https://github.com/google/cadvisor),
-[NodeExporter](https://github.com/prometheus/node_exporter) and alerting with [AlertManager](https://github.com/prometheus/alertmanager).  
+Stack completo de monitoramento para Docker com metricas, logs, alertas e dashboards hierarquicos.
 
-This is a forked repository. So, you may want to visit the original repo at [stefanprodan
-/
-dockprom](https://github.com/stefanprodan/dockprom)
+## Componentes
 
-Additional info: [Docker - Prometheus and Grafana](https://bogotobogo.com/DevOps/Docker/Docker_Prometheus_Grafana.php)
+| Servico | Funcao | Porta |
+|---|---|---|
+| Prometheus | Banco de metricas | 9090 |
+| Grafana 10.4 | Visualizacao e dashboards | 3000 |
+| Loki + Promtail | Coleta e busca de logs | 3100 |
+| cAdvisor | Metricas de containers | 8080 |
+| Node Exporter | Metricas do host | 9100 |
+| Alertmanager | Gerenciamento de alertas | 9093 |
+| Pushgateway | Receber metricas push | 9091 |
 
-## Install
+## Dashboards
 
-### Create .env:
+| Dashboard | Pasta | Descricao |
+|---|---|---|
+| Cluster Overview | Overview | Visao executiva: CPU, Memory, Nodes, Containers, Restarts |
+| Node Monitoring | Infrastructure | CPU, Load, Memory, Disk, IO Wait, Network por node |
+| Swarm Services | Applications | Servicos por stack, restarts, CPU/Memory/Network por service |
+| Stack Monitoring | Applications | CPU/Memory/Storage/Network por stack com drill-down por container |
+| Container Deep Dive | Troubleshooting | CPU throttling, OOM, memory working set, file descriptors, logs Loki |
+| Container Logs | Troubleshooting | Logs com filtro por container e level |
+| Docker Containers | Legacy | Dashboard original |
+| Docker Host | Legacy | Dashboard original |
+| Monitor Services | Legacy | Dashboard original |
+| Nginx | Legacy | Dashboard original |
+
+## Pre-requisitos
+
+- Docker >= 20.x
+- Docker Compose v2 (local) ou Docker Swarm + Portainer (producao)
+
+## Variaveis de ambiente
+
+O arquivo `.env` na raiz do projeto:
+
 ```
-ADMIN_USER=admin  
+ADMIN_USER=admin
 ADMIN_PASSWORD=admin
 ```
 
-### Clone this repository on your Docker host, cd into test directory and run compose up:
+---
 
-```
-git clone https://github.com/Einsteinish/Docker-Compose-Prometheus-and-Grafana.git
-cd Docker-Compose-Prometheus-and-Grafana
-docker-compose up -d
-```
+## Instalacao - Ambiente Local (Docker Compose)
 
-## Prerequisites:
+Para desenvolvimento e testes locais. Tudo sobe automaticamente, sem acoes manuais.
 
-* Docker Engine >= 1.13
-* Docker Compose >= 1.11
+### 1. Clonar o repositorio
 
-## Containers:
-
-* Prometheus (metrics database) `http://<host-ip>:9090`
-* Prometheus-Pushgateway (push acceptor for ephemeral and batch jobs) `http://<host-ip>:9091`
-* AlertManager (alerts management) `http://<host-ip>:9093`
-* Grafana (visualize metrics) `http://<host-ip>:3000`
-* NodeExporter (host metrics collector)
-* cAdvisor (containers metrics collector)
-* Caddy (reverse proxy and basic auth provider for prometheus and alertmanager)
-
-## Setup Grafana
-
-Navigate to `http://<host-ip>:3000` and login with user ***admin*** password ***admin***. You can change the credentials in the compose file or by supplying the `ADMIN_USER` and `ADMIN_PASSWORD` environment variables via .env file on compose up. The config file can be added directly in grafana part like this
-```
-grafana:
-  image: grafana/grafana:5.2.4
-  env_file:
-    - config
-
-```
-and the config file format should have this content
-```
-GF_SECURITY_ADMIN_USER=admin
-GF_SECURITY_ADMIN_PASSWORD=changeme
-GF_USERS_ALLOW_SIGN_UP=false
-```
-If you want to change the password, you have to remove this entry, otherwise the change will not take effect
-```
-- grafana_data:/var/lib/grafana
+```bash
+git clone <repo-url>
+cd dash-monitoramento
 ```
 
-Grafana is preconfigured with dashboards and Prometheus as the default data source:
+### 2. Subir o stack
 
-* Name: Prometheus
-* Type: Prometheus
-* Url: http://prometheus:9090
-* Access: proxy
-
-***Docker Host Dashboard***
-
-![Host](https://raw.githubusercontent.com/Einsteinish/Docker-Compose-Prometheus-and-Grafana/master/screens/Grafana_Docker_Host.png)
-
-The Docker Host Dashboard shows key metrics for monitoring the resource usage of your server:
-
-* Server uptime, CPU idle percent, number of CPU cores, available memory, swap and storage
-* System load average graph, running and blocked by IO processes graph, interrupts graph
-* CPU usage graph by mode (guest, idle, iowait, irq, nice, softirq, steal, system, user)
-* Memory usage graph by distribution (used, free, buffers, cached)
-* IO usage graph (read Bps, read Bps and IO time)
-* Network usage graph by device (inbound Bps, Outbound Bps)
-* Swap usage and activity graphs
-
-For storage and particularly Free Storage graph, you have to specify the fstype in grafana graph request.
-You can find it in `grafana/dashboards/docker_host.json`, at line 480 :
-
-      "expr": "sum(node_filesystem_free_bytes{fstype=\"btrfs\"})",
-
-I work on BTRFS, so i need to change `aufs` to `btrfs`.
-
-You can find right value for your system in Prometheus `http://<host-ip>:9090` launching this request :
-
-      node_filesystem_free_bytes
-
-***Docker Containers Dashboard***
-
-![Containers](https://raw.githubusercontent.com/Einsteinish/Docker-Compose-Prometheus-and-Grafana/master/screens/Grafana_Docker_Containers.png)
-
-The Docker Containers Dashboard shows key metrics for monitoring running containers:
-
-* Total containers CPU load, memory and storage usage
-* Running containers graph, system load graph, IO usage graph
-* Container CPU usage graph
-* Container memory usage graph
-* Container cached memory usage graph
-* Container network inbound usage graph
-* Container network outbound usage graph
-
-Note that this dashboard doesn't show the containers that are part of the monitoring stack.
-
-***Monitor Services Dashboard***
-
-![Monitor Services](https://raw.githubusercontent.com/Einsteinish/Docker-Compose-Prometheus-and-Grafana/master/screens/Grafana_Prometheus.png)
-![Monitor Services](https://raw.githubusercontent.com/Einsteinish/Docker-Compose-Prometheus-and-Grafana/master/screens/Grafana_Prometheus2.png)
-![Monitor Services](https://raw.githubusercontent.com/Einsteinish/Docker-Compose-Prometheus-and-Grafana/master/screens/Grafana_Prometheus3.png)
-
-The Monitor Services Dashboard shows key metrics for monitoring the containers that make up the monitoring stack:
-
-* Prometheus container uptime, monitoring stack total memory usage, Prometheus local storage memory chunks and series
-* Container CPU usage graph
-* Container memory usage graph
-* Prometheus chunks to persist and persistence urgency graphs
-* Prometheus chunks ops and checkpoint duration graphs
-* Prometheus samples ingested rate, target scrapes and scrape duration graphs
-* Prometheus HTTP requests graph
-* Prometheus alerts graph
-
-## Define alerts
-
-Three alert groups have been setup within the [alert.rules](https://github.com/Einsteinish/Docker-Compose-Prometheus-and-Grafana/blob/master/prometheus/alert.rules) configuration file:
-
-* Monitoring services alerts [targets](https://github.com/Einsteinish/Docker-Compose-Prometheus-and-Grafana/blob/master/prometheus/alert.rules#L2-L11)
-* Docker Host alerts [host](https://github.com/Einsteinish/Docker-Compose-Prometheus-and-Grafana/blob/master/prometheus/alert.rules#L13-L40)
-* Docker Containers alerts [containers](https://github.com/Einsteinish/Docker-Compose-Prometheus-and-Grafana/blob/master/prometheus/alert.rules#L42-L69)
-
-You can modify the alert rules and reload them by making a HTTP POST call to Prometheus:
-
-```
-curl -X POST http://admin:admin@<host-ip>:9090/-/reload
+```bash
+docker-compose -f docker-compose.local.yml up -d
 ```
 
-***Monitoring services alerts***
+### 3. Acessar
 
-Trigger an alert if any of the monitoring targets (node-exporter and cAdvisor) are down for more than 30 seconds:
+| Servico | URL |
+|---|---|
+| **Grafana** | http://localhost:3000 (admin / admin) |
+| Prometheus | http://localhost:9090 |
+| Alertmanager | http://localhost:9093 |
+| cAdvisor | http://localhost:8080 |
+| Loki | http://localhost:3100 |
+
+### 4. Verificar
+
+```bash
+docker-compose -f docker-compose.local.yml ps
+```
+
+Todos os 8 servicos devem estar `Up`.
+
+### Comandos uteis
+
+```bash
+# Parar
+docker-compose -f docker-compose.local.yml down
+
+# Parar e limpar volumes (reset completo)
+docker-compose -f docker-compose.local.yml down -v
+
+# Ver logs
+docker-compose -f docker-compose.local.yml logs -f grafana
+
+# Reiniciar apenas um servico
+docker-compose -f docker-compose.local.yml restart grafana
+
+# Reload do Prometheus sem restart
+curl -X POST http://localhost:9090/-/reload
+```
+
+### Arquitetura local
+
+```
+docker-compose.local.yml
+  |
+  +-- prometheus (bind mount ./prometheus/)
+  +-- grafana    (bind mount ./grafana/provisioning/)
+  +-- loki       (bind mount ./loki/)
+  +-- promtail   (bind mount ./promtail/)
+  +-- alertmanager (bind mount ./alertmanager/)
+  +-- nodeexporter
+  +-- cadvisor
+  +-- pushgateway
+```
+
+Todos os arquivos de configuracao e dashboards sao carregados via bind mount. Nenhuma acao manual necessaria.
+
+---
+
+## Instalacao - Ambiente Producao (Docker Swarm + Portainer)
+
+Para producao com Docker Swarm, gerenciado via Portainer. Usa Docker Configs imutaveis em vez de bind mounts.
+
+> Guia completo com screenshots e detalhes: [`.doc/guia-deploy-portainer.md`](.doc/guia-deploy-portainer.md)
+
+### Prerequisitos
+
+- Docker Swarm inicializado no servidor
+- Portainer acessivel
+- Stack `monitoring` ja existente com as configs externas (`loki_config`, `promtail_config`, `prometheus_config`, `alertmanager_config`)
+
+### Passo 1 - Criar Docker Configs no Portainer
+
+Acessar **Portainer > Configs** e criar **14 novas configs**, uma a uma:
+
+Clicar em **Add config**, preencher o **Name** e colar o conteudo do arquivo correspondente em **Config data**:
+
+#### Prometheus (2 configs)
+
+| Name | Arquivo de origem no repo |
+|---|---|
+| `recording_rules_config` | `prometheus/recording_rules.yml` |
+| `prometheus_config_v2` | `prometheus/prometheus.yml` |
+
+#### Grafana - Provisioning (2 configs)
+
+| Name | Arquivo de origem no repo |
+|---|---|
+| `grafana_datasources` | `grafana/provisioning/datasources/datasource.yml` |
+| `grafana_dashboard_provider` | `grafana/provisioning/dashboards/dashboard.yml` |
+
+#### Grafana - Dashboards novos (5 configs)
+
+| Name | Arquivo de origem no repo |
+|---|---|
+| `grafana_dashboard_cluster_overview` | `grafana/provisioning/dashboards/overview/01-cluster-overview.json` |
+| `grafana_dashboard_node_monitoring` | `grafana/provisioning/dashboards/infrastructure/02-node-monitoring.json` |
+| `grafana_dashboard_swarm_services` | `grafana/provisioning/dashboards/applications/03-swarm-services.json` |
+| `grafana_dashboard_stack_monitoring` | `grafana/provisioning/dashboards/applications/04-stack-monitoring.json` |
+| `grafana_dashboard_container_deep_dive` | `grafana/provisioning/dashboards/troubleshooting/05-container-deep-dive.json` |
+
+#### Grafana - Dashboards existentes (5 configs)
+
+| Name | Arquivo de origem no repo |
+|---|---|
+| `grafana_dashboard_container_logs` | `grafana/provisioning/dashboards/troubleshooting/container-logs-mercadogeral.json` |
+| `grafana_dashboard_docker_containers` | `grafana/provisioning/dashboards/legacy/docker_containers.json` |
+| `grafana_dashboard_docker_host` | `grafana/provisioning/dashboards/legacy/docker_host.json` |
+| `grafana_dashboard_monitor_services` | `grafana/provisioning/dashboards/legacy/monitor_services.json` |
+| `grafana_dashboard_nginx` | `grafana/provisioning/dashboards/legacy/nginx_container.json` |
+
+### Passo 2 - Verificar configs criadas
+
+Em **Portainer > Configs**, confirmar que existem **17 configs** no total:
+
+- 3 ja existentes: `alertmanager_config`, `loki_config`, `promtail_config`
+- 1 a substituir: `prometheus_config` (sera trocada por `prometheus_config_v2`)
+- 14 novas criadas no Passo 1
+
+### Passo 3 - Atualizar a Stack
+
+1. Acessar **Portainer > Stacks > monitoring**
+2. Substituir o conteudo do editor pelo `docker-compose.yml` do repositorio
+3. **Atencao**: na secao `configs` no final, a config do Prometheus deve apontar para a v2:
 
 ```yaml
-- alert: monitor_service_down
-    expr: up == 0
-    for: 30s
-    labels:
-      severity: critical
-    annotations:
-      summary: "Monitor service non-operational"
-      description: "Service {{ $labels.instance }} is down."
+configs:
+  prometheus_config:
+    external: true
+    name: prometheus_config_v2       # <-- aponta para a nova versao
+  recording_rules_config:
+    external: true
+  grafana_datasources:
+    external: true
+  # ... resto das configs
 ```
 
-***Docker Host alerts***
+4. Clicar em **Update the stack**
 
-Trigger an alert if the Docker host CPU is under high load for more than 30 seconds:
+### Passo 4 - Validar
 
-```yaml
-- alert: high_cpu_load
-    expr: node_load1 > 1.5
-    for: 30s
-    labels:
-      severity: warning
-    annotations:
-      summary: "Server under high load"
-      description: "Docker host is under high load, the avg load 1m is at {{ $value}}. Reported by instance {{ $labels.instance }} of job {{ $labels.job }}."
-```
+Aguardar ~30 segundos e verificar:
 
-Modify the load threshold based on your CPU cores.
+1. **Prometheus** - Logs sem erros, recording rules ativas em Status > Rules
+2. **Grafana** - Acessar via browser:
+   - Data Sources: 2 datasources (Prometheus + Loki) com teste OK
+   - Dashboards: 5 novas pastas (Overview, Infrastructure, Applications, Troubleshooting, Legacy)
+   - Cada dashboard carrega dados
 
-Trigger an alert if the Docker host memory is almost full:
+---
 
-```yaml
-- alert: high_memory_load
-    expr: (sum(node_memory_MemTotal_bytes) - sum(node_memory_MemFree_bytes + node_memory_Buffers_bytes + node_memory_Cached_bytes) ) / sum(node_memory_MemTotal_bytes) * 100 > 85
-    for: 30s
-    labels:
-      severity: warning
-    annotations:
-      summary: "Server memory is almost full"
-      description: "Docker host memory usage is {{ humanize $value}}%. Reported by instance {{ $labels.instance }} of job {{ $labels.job }}."
-```
-
-Trigger an alert if the Docker host storage is almost full:
-
-```yaml
-- alert: high_storage_load
-    expr: (node_filesystem_size_bytes{fstype="aufs"} - node_filesystem_free_bytes{fstype="aufs"}) / node_filesystem_size_bytes{fstype="aufs"}  * 100 > 85
-    for: 30s
-    labels:
-      severity: warning
-    annotations:
-      summary: "Server storage is almost full"
-      description: "Docker host storage usage is {{ humanize $value}}%. Reported by instance {{ $labels.instance }} of job {{ $labels.job }}."
-```
-
-***Docker Containers alerts***
-
-Trigger an alert if a container is down for more than 30 seconds:
-
-```yaml
-- alert: jenkins_down
-    expr: absent(container_memory_usage_bytes{name="jenkins"})
-    for: 30s
-    labels:
-      severity: critical
-    annotations:
-      summary: "Jenkins down"
-      description: "Jenkins container is down for more than 30 seconds."
-```
-
-Trigger an alert if a container is using more than 10% of total CPU cores for more than 30 seconds:
-
-```yaml
-- alert: jenkins_high_cpu
-    expr: sum(rate(container_cpu_usage_seconds_total{name="jenkins"}[1m])) / count(node_cpu_seconds_total{mode="system"}) * 100 > 10
-    for: 30s
-    labels:
-      severity: warning
-    annotations:
-      summary: "Jenkins high CPU usage"
-      description: "Jenkins CPU usage is {{ humanize $value}}%."
-```
-
-Trigger an alert if a container is using more than 1.2GB of RAM for more than 30 seconds:
-
-```yaml
-- alert: jenkins_high_memory
-    expr: sum(container_memory_usage_bytes{name="jenkins"}) > 1200000000
-    for: 30s
-    labels:
-      severity: warning
-    annotations:
-      summary: "Jenkins high memory usage"
-      description: "Jenkins memory consumption is at {{ humanize $value}}."
-```
-
-## Setup alerting
-
-The AlertManager service is responsible for handling alerts sent by Prometheus server.
-AlertManager can send notifications via email, Pushover, Slack, HipChat or any other system that exposes a webhook interface.
-A complete list of integrations can be found [here](https://prometheus.io/docs/alerting/configuration).
-
-You can view and silence notifications by accessing `http://<host-ip>:9093`.
-
-The notification receivers can be configured in [alertmanager/config.yml](https://github.com/Einsteinish/Docker-Compose-Prometheus-and-Grafana/blob/master/alertmanager/config.yml) file.
-
-To receive alerts via Slack you need to make a custom integration by choose ***incoming web hooks*** in your Slack team app page.
-You can find more details on setting up Slack integration [here](http://www.robustperception.io/using-slack-with-the-alertmanager/).
-
-Copy the Slack Webhook URL into the ***api_url*** field and specify a Slack ***channel***.
-
-```yaml
-route:
-    receiver: 'slack'
-
-receivers:
-    - name: 'slack'
-      slack_configs:
-          - send_resolved: true
-            text: "{{ .CommonAnnotations.description }}"
-            username: 'Prometheus'
-            channel: '#<channel>'
-            api_url: 'https://hooks.slack.com/services/<webhook-id>'
-```
-
-![Slack Notifications](https://raw.githubusercontent.com/Einsteinish/Docker-Compose-Prometheus-and-Grafana/master/screens/Slack_Notifications.png)
-
-## Sending metrics to the Pushgateway
-
-The [pushgateway](https://github.com/prometheus/pushgateway) is used to collect data from batch jobs or from services.
-
-To push data, simply execute:
-
-    echo "some_metric 3.14" | curl --data-binary @- http://user:password@localhost:9091/metrics/job/some_job
-
-Please replace the `user:password` part with your user and password set in the initial configuration (default: `admin:admin`).
-
-## Updating Grafana to v5.2.2
-
-[In Grafana versions >= 5.1 the id of the grafana user has been changed](http://docs.grafana.org/installation/docker/#migration-from-a-previous-version-of-the-docker-container-to-5-1-or-later). Unfortunately this means that files created prior to 5.1 won’t have the correct permissions for later versions.
-
-| Version |   User  | User ID |
-|:-------:|:-------:|:-------:|
-|  < 5.1  | grafana |   104   |
-|  \>= 5.1 | grafana |   472   |
-
-There are two possible solutions to this problem.
-- Change ownership from 104 to 472
-- Start the upgraded container as user 104
-
-##### Specifying a user in docker-compose.yml
-
-To change ownership of the files run your grafana container as root and modify the permissions.
-
-First perform a `docker-compose down` then modify your docker-compose.yml to include the `user: root` option:
+## Estrutura do Projeto
 
 ```
-  grafana:
-    image: grafana/grafana:5.2.2
-    container_name: grafana
-    volumes:
-      - grafana_data:/var/lib/grafana
-      - ./grafana/datasources:/etc/grafana/datasources
-      - ./grafana/dashboards:/etc/grafana/dashboards
-      - ./grafana/setup.sh:/setup.sh
-    entrypoint: /setup.sh
-    user: root
-    environment:
-      - GF_SECURITY_ADMIN_USER=${ADMIN_USER:-admin}
-      - GF_SECURITY_ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin}
-      - GF_USERS_ALLOW_SIGN_UP=false
-    restart: unless-stopped
-    expose:
-      - 3000
-    networks:
-      - monitor-net
-    labels:
-      org.label-schema.group: "monitoring"
+dash-monitoramento/
+  docker-compose.yml              # Compose producao (Swarm + Portainer)
+  docker-compose.local.yml        # Compose local (desenvolvimento)
+  .env                            # Credenciais Grafana
+  prometheus/
+    prometheus.yml                # Config producao (Swarm DNS SD + relabel)
+    prometheus.local.yml          # Config local (static_configs)
+    recording_rules.yml           # Recording rules pre-calculadas
+    alert.rules                   # Regras de alerta
+  alertmanager/
+    config.yml                    # Config do Alertmanager
+  loki/
+    loki-config.yml               # Config do Loki
+  promtail/
+    promtail-config.yml           # Config do Promtail
+  grafana/
+    provisioning/
+      datasources/
+        datasource.yml            # Prometheus + Loki
+      dashboards/
+        dashboard.yml             # Providers por pasta
+        overview/                 # Cluster Overview
+        infrastructure/           # Node Monitoring
+        applications/             # Swarm Services + Stack Monitoring
+        troubleshooting/          # Container Deep Dive + Logs
+        legacy/                   # Dashboards originais (backup)
+  .doc/
+    analise-gpt.md                # Analise do estado anterior
+    plano-implementacao-dashboards.md  # Plano de implementacao
+    guia-deploy-portainer.md      # Guia detalhado Portainer
+    guia-ambiente-local.md        # Guia detalhado ambiente local
 ```
 
-Perform a `docker-compose up -d` and then issue the following commands:
+## Alertas
 
-```
-docker exec -it --user root grafana bash
+Os alertas estao definidos em `prometheus/alert.rules`:
 
-# in the container you just started:
-chown -R root:root /etc/grafana && \
-chmod -R a+r /etc/grafana && \
-chown -R grafana:grafana /var/lib/grafana && \
-chown -R grafana:grafana /usr/share/grafana
-```
+| Alerta | Condicao | Severidade |
+|---|---|---|
+| `monitor_service_down` | Target down por 30s | critical |
+| `high_cpu_load` | Load avg > 1.5 por 30s | warning |
+| `high_memory_load` | Memoria > 85% por 30s | warning |
+| `high_storage_load` | Disco > 85% por 30s | warning |
 
-To run the grafana container as `user: 104` change your `docker-compose.yml` like such:
+O Alertmanager envia notificacoes para Slack (configurar webhook em `alertmanager/config.yml`).
 
-```
-  grafana:
-    image: grafana/grafana:5.2.2
-    container_name: grafana
-    volumes:
-      - grafana_data:/var/lib/grafana
-      - ./grafana/datasources:/etc/grafana/datasources
-      - ./grafana/dashboards:/etc/grafana/dashboards
-      - ./grafana/setup.sh:/setup.sh
-    entrypoint: /setup.sh
-    user: "104"
-    environment:
-      - GF_SECURITY_ADMIN_USER=${ADMIN_USER:-admin}
-      - GF_SECURITY_ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin}
-      - GF_USERS_ALLOW_SIGN_UP=false
-    restart: unless-stopped
-    expose:
-      - 3000
-    networks:
-      - monitor-net
-    labels:
-      org.label-schema.group: "monitoring"
-```
+## Documentacao adicional
+
+- [Analise do estado anterior](.doc/analise-gpt.md)
+- [Plano de implementacao](.doc/plano-implementacao-dashboards.md)
+- [Guia de deploy Portainer](.doc/guia-deploy-portainer.md)
+- [Guia ambiente local](.doc/guia-ambiente-local.md)
+
+## Creditos
+
+Fork de [stefanprodan/dockprom](https://github.com/stefanprodan/dockprom)
